@@ -276,7 +276,7 @@ input[type=datetime-local]{color-scheme:dark}
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getDatabase, ref, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-  
+
 const firebaseConfig = {
   apiKey: "AIzaSyBO_vQHq88h1RJVXi0odeXeeVs77yDxm10",
   authDomain: "digiturno--la-union.firebaseapp.com",
@@ -290,7 +290,9 @@ const firebaseConfig = {
 
 const USE_AUTH = true;
 
-const USE_MP3_VOICE = false;
+const USE_JSON_VOICE = true;
+const RUTA_AUDIO_JSON = "./audio.json";
+const FRECUENCIA_PCM = 24000;
 
 const SELLER_ORDER = ["erick", "diego", "oscar", "anyela"];
 const DB_PATH = "digiturno_la_union";
@@ -304,7 +306,7 @@ const defaultState = {
     order: "asc",
     video: ""
   },
-  nextTurn: 11, // A10 cuando start = 0
+  nextTurn: 11,
   seq: 0,
   lastCall: null,
   sellers: {
@@ -331,6 +333,10 @@ let speaking = false;
 let lastSeenSeq = null;
 let audioQueue = [];
 let audioCtx = null;
+let audioJsonDatos = null;
+let cargaAudioPromesa = null;
+let fuenteActual = null;
+const pcmDecodificado = {};
 let txBusy = false;
 let toastTimer;
 const sellerDom = new Map();
@@ -569,7 +575,6 @@ function render(s) {
     formLoaded = true;
   }
 
-  // Vista solo vendedor
   if (isSolo) {
     const me = state.sellers[soloId];
     if (me) {
@@ -592,7 +597,6 @@ function render(s) {
     });
   }
 
-  // Pantalla TV
   $("screenCurrent").textContent = code(state.lastCall?.turn, cfg);
   $("screenSeller").textContent = state.lastCall ? "Con " + state.lastCall.sellerName : "Espere el llamado";
   $("screenNext").textContent = code(state.nextTurn, cfg);
@@ -615,7 +619,6 @@ function render(s) {
     if (v.dataset.url) { v.removeAttribute("src"); v.dataset.url = ""; }
   }
 
-  // Agenda e historial
   const agenda = Array.isArray(state.agenda) ? state.agenda.slice().sort((a, b) => a.at - b.at) : [];
   const agendaList = $("agendaList");
   agendaList.replaceChildren();
@@ -650,7 +653,6 @@ function render(s) {
     histEl.append(row);
   });
 
-  // Cola de anuncios sin cortar el audio anterior
   const seq = Number(state.seq) || 0;
   if (lastSeenSeq === null || seq < lastSeenSeq) {
     lastSeenSeq = seq;
@@ -671,22 +673,27 @@ function render(s) {
   }
 }
 
+function obtenerAudioContext() {
+  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
 function playChime() {
   return new Promise(resolve => {
     try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      const now = audioCtx.currentTime;
+      const ctx = obtenerAudioContext();
+      if (ctx.state === "suspended") ctx.resume();
+      const now = ctx.currentTime;
       [[660, 0, 0.25], [880, 0.22, 0.4]].forEach(([freq, delay, dur]) => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
         osc.type = "sine";
         osc.frequency.setValueAtTime(freq, now + delay);
         gain.gain.setValueAtTime(0.001, now + delay);
         gain.gain.exponentialRampToValueAtTime(0.28, now + delay + 0.03);
         gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
         osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(ctx.destination);
         osc.start(now + delay);
         osc.stop(now + delay + dur + 0.04);
       });
@@ -697,25 +704,169 @@ function playChime() {
   });
 }
 
-function playClip(url) {
-  return new Promise((resolve, reject) => {
-    const a = new Audio(url);
-    a.onended = () => resolve();
-    a.onerror = () => reject(new Error("Falta " + url));
-    a.play().catch(reject);
+function decodificarBase64APcm(base64) {
+  let limpio = base64.replace(/\s+/g, "");
+  const resto = limpio.length % 4;
+  if (resto === 2 || resto === 3) {
+    limpio = limpio.padEnd(limpio.length + (4 - resto), "=");
+  }
+  const binario = atob(limpio);
+  const bytes = new Uint8Array(binario.length);
+  for (let i = 0; i < binario.length; i++) {
+    bytes[i] = binario.charCodeAt(i);
+  }
+  const numMuestras = Math.floor(bytes.length / 2);
+  const vista = new DataView(bytes.buffer);
+  const muestras = new Float32Array(numMuestras);
+  for (let i = 0; i < numMuestras; i++) {
+    muestras[i] = vista.getInt16(i * 2, true) / 32768;
+  }
+  const rampa = Math.min(120, numMuestras);
+  if (rampa > 1 && Math.abs(muestras[numMuestras - 1]) > 0.005) {
+    for (let i = 0; i < rampa; i++) {
+      muestras[numMuestras - rampa + i] *= 1 - i / rampa;
+    }
+  }
+  return muestras;
+}
+
+function cargarAudioJson() {
+  if (audioJsonDatos) return Promise.resolve(audioJsonDatos);
+  if (cargaAudioPromesa) return cargaAudioPromesa;
+
+  cargaAudioPromesa = fetch(RUTA_AUDIO_JSON, { cache: "no-store" })
+    .then(r => {
+      if (!r.ok) throw new Error("HTTP " + r.status + " al cargar " + RUTA_AUDIO_JSON);
+      return r.json();
+    })
+    .then(datos => {
+      audioJsonDatos = datos;
+      for (const clave of Object.keys(datos)) {
+        if (typeof datos[clave] === "string" && datos[clave].trim()) {
+          pcmDecodificado[clave] = decodificarBase64APcm(datos[clave]);
+        }
+      }
+      console.log("audio.json cargado. Claves:", Object.keys(pcmDecodificado));
+      return datos;
+    })
+    .catch(err => {
+      cargaAudioPromesa = null;
+      console.error("Error al cargar audio.json:", err);
+      throw err;
+    });
+
+  return cargaAudioPromesa;
+}
+
+function obtenerPcm(clave) {
+  if (!clave) return null;
+  if (pcmDecodificado[clave]) return pcmDecodificado[clave];
+  const lower = clave.toLowerCase();
+  if (pcmDecodificado[lower]) return pcmDecodificado[lower];
+  const upper = clave.toUpperCase();
+  if (pcmDecodificado[upper]) return pcmDecodificado[upper];
+  return null;
+}
+
+async function reproducirPcmSecuencia(pasos) {
+  const ctx = obtenerAudioContext();
+  if (ctx.state === "suspended") {
+    try { await ctx.resume(); } catch {}
+  }
+
+  let totalMuestras = 0;
+  const segmentos = [];
+  for (const [clave, pausaMs] of pasos) {
+    const datos = obtenerPcm(clave);
+    if (!datos || datos.length === 0) continue;
+    const pausaMuestras = Math.round((FRECUENCIA_PCM / 1000) * pausaMs);
+    segmentos.push({ datos, pausaMuestras });
+    totalMuestras += datos.length + pausaMuestras;
+  }
+  if (totalMuestras === 0) return;
+
+  const buffer = ctx.createBuffer(1, totalMuestras, FRECUENCIA_PCM);
+  const canal = buffer.getChannelData(0);
+  let pos = 0;
+  for (const seg of segmentos) {
+    canal.set(seg.datos, pos);
+    pos += seg.datos.length + seg.pausaMuestras;
+  }
+
+  if (fuenteActual) {
+    try { fuenteActual.stop(); } catch {}
+    fuenteActual = null;
+  }
+
+  await new Promise(resolve => {
+    let listo = false;
+    const fuente = ctx.createBufferSource();
+    const terminar = () => {
+      if (listo) return;
+      listo = true;
+      clearTimeout(seguro);
+      if (fuenteActual === fuente) fuenteActual = null;
+      resolve();
+    };
+    const seguro = setTimeout(terminar, Math.ceil(buffer.duration * 1000) + 1500);
+    fuente.buffer = buffer;
+    fuente.connect(ctx.destination);
+    fuenteActual = fuente;
+    fuente.onended = terminar;
+    fuente.start(ctx.currentTime);
   });
 }
 
-async function speakMp3(ev) {
+async function speakJson(ev) {
+  if (!ev || ev.turn == null) return;
+  await cargarAudioJson();
+
   const c = code(ev.turn, state.config);
-  const files = [
-    "audio/chime.mp3",
-    "audio/call.mp3",
-    ...c.split("").map(ch => "audio/" + ch + ".mp3"),
-    "audio/approach.mp3",
-    "audio/" + ev.sellerId + ".mp3"
-  ];
-  for (const f of files) await playClip(f);
+  const chars = c.split("");
+  const tieneCodigo = chars.every(ch => Boolean(obtenerPcm(ch)));
+  const sellerKey = String(ev.sellerId || "").toLowerCase();
+
+  const cola = [];
+  const vaciarPcm = async () => {
+    if (!cola.length) return;
+    const lote = cola.splice(0, cola.length);
+    await reproducirPcmSecuencia(lote);
+  };
+
+  if (obtenerPcm("chime")) {
+    cola.push(["chime", 120]);
+  } else {
+    await playChime();
+  }
+
+  if (obtenerPcm("call")) {
+    cola.push(["call", 55]);
+  } else {
+    await vaciarPcm();
+    await speakTts("Turno");
+  }
+
+  if (tieneCodigo) {
+    for (const ch of chars) cola.push([ch, 35]);
+  } else {
+    await vaciarPcm();
+    await speakTts(formatCodeForSpeech(c));
+  }
+
+  if (obtenerPcm("approach")) {
+    cola.push(["approach", 80]);
+  } else {
+    await vaciarPcm();
+    await speakTts("acercarse con");
+  }
+
+  if (obtenerPcm(sellerKey)) {
+    cola.push([sellerKey, 0]);
+    await vaciarPcm();
+  } else {
+    await vaciarPcm();
+    await speakTts(ev.sellerName || ev.sellerId || "");
+  }
 }
 
 function formatCodeForSpeech(c) {
@@ -727,9 +878,15 @@ function formatCodeForSpeech(c) {
 
 function speakTts(text) {
   return new Promise(resolve => {
-    if (!("speechSynthesis" in window)) { resolve(); return; }
+    if (!("speechSynthesis" in window) || !text) { resolve(); return; }
     let done = false;
-    const finish = () => { if (!done) { done = true; resolve(); } };
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, 8000);
     const u = new SpeechSynthesisUtterance(text);
     const voices = speechSynthesis.getVoices();
     const pick = voices.find(v => /es[-_]CO/i.test(v.lang)) || voices.find(v => /^es/i.test(v.lang));
@@ -739,28 +896,30 @@ function speakTts(text) {
     u.onend = finish;
     u.onerror = finish;
     speechSynthesis.speak(u);
-    setTimeout(finish, 8000);
   });
 }
 
 async function drainAudioQueue() {
   if (speaking || !audioQueue.length) return;
   speaking = true;
-  while (audioQueue.length) {
-    const ev = audioQueue.shift();
-    if (USE_MP3_VOICE) {
-      try {
-        await speakMp3(ev);
-        continue;
-      } catch {
-        // Si falta algún MP3, cae automáticamente a voz sintetizada
+  try {
+    while (audioQueue.length) {
+      const ev = audioQueue.shift();
+      if (USE_JSON_VOICE) {
+        try {
+          await speakJson(ev);
+          continue;
+        } catch (err) {
+          console.warn("Respaldo a TTS por error con audio.json:", err);
+        }
       }
+      await playChime();
+      const phrase = "Turno " + formatCodeForSpeech(code(ev.turn, state.config)) + ". Acercarse con " + ev.sellerName + ".";
+      await speakTts(phrase);
     }
-    await playChime();
-    const phrase = "Turno " + formatCodeForSpeech(code(ev.turn, state.config)) + ". Acercarse con " + ev.sellerName + ".";
-    await speakTts(phrase);
+  } finally {
+    speaking = false;
   }
-  speaking = false;
 }
 
 async function checkAgenda() {
@@ -783,7 +942,6 @@ async function checkAgenda() {
   });
 }
 
-// Eventos de interfaz
 $("openScreen").onclick = () => window.open(location.pathname + "?vista=pantalla", "digiturno-pantalla");
 $("directBtn").onclick = () => callDirect($("manualSeller").value, $("manualTurn").value);
 $("setBtn").onclick = async () => {
@@ -792,6 +950,24 @@ $("setBtn").onclick = async () => {
   await runTx(data => { data.nextTurn = turn; return data; }, "Próximo turno fijado en " + code(turn));
 };
 $("testAudio").onclick = async () => {
+  const ctx = obtenerAudioContext();
+  if (ctx.state === "suspended") {
+    try { await ctx.resume(); } catch {}
+  }
+  const sampleTurn = parseCode("A10") || state.nextTurn || 1;
+  const sampleSellerId = state.sellers?.erick ? "erick" : (getSellerKeys(state)[0] || "erick");
+  const sampleSellerName = state.sellers?.[sampleSellerId]?.name || "Erick";
+  if (USE_JSON_VOICE) {
+    try {
+      await cargarAudioJson();
+      toast("Probando audio.json (" + Object.keys(pcmDecodificado).length + " claves).");
+      await speakJson({ turn: sampleTurn, sellerId: sampleSellerId, sellerName: sampleSellerName });
+      return;
+    } catch (err) {
+      toast("No se pudo cargar " + RUTA_AUDIO_JSON + "; usando voz del navegador.", true);
+      console.warn(err);
+    }
+  }
   await playChime();
   await speakTts("Prueba de sonido correcta. Turno A, diez, con Erick.");
 };
@@ -850,10 +1026,36 @@ $("soloManualBtn").onclick = () => callDirect(soloId, $("soloManual").value);
 $("enableAudio").onclick = async () => {
   audioEnabled = !audioEnabled;
   $("enableAudio").textContent = audioEnabled ? "Sonido activado" : "Activar sonido";
-  if (audioEnabled) {
-    await playChime();
-    await speakTts("Sonido activado");
+  if (!audioEnabled) {
+    audioQueue.length = 0;
+    if (fuenteActual) {
+      try { fuenteActual.stop(); } catch {}
+      fuenteActual = null;
+    }
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    return;
   }
+  const ctx = obtenerAudioContext();
+  if (ctx.state === "suspended") {
+    try { await ctx.resume(); } catch {}
+  }
+  if (USE_JSON_VOICE) {
+    try {
+      await cargarAudioJson();
+      if (obtenerPcm("chime")) {
+        await reproducirPcmSecuencia([["chime", 0]]);
+      } else {
+        await playChime();
+      }
+      await speakTts("Sonido activado");
+      return;
+    } catch (err) {
+      toast("No se pudo cargar " + RUTA_AUDIO_JSON + "; usando voz del navegador.", true);
+      console.warn(err);
+    }
+  }
+  await playChime();
+  await speakTts("Sonido activado");
 };
 $("full").onclick = async () => {
   try {
@@ -875,7 +1077,6 @@ $("authForm").onsubmit = async e => {
 };
 $("logoutBtn").onclick = () => signOut(auth);
 
-// Arranque
 $("today").textContent = new Intl.DateTimeFormat("es-CO", { dateStyle: "full" }).format(new Date());
 const future = new Date(Date.now() + 5 * 60000);
 future.setMinutes(future.getMinutes() - future.getTimezoneOffset());
@@ -906,6 +1107,10 @@ onValue(rootRef, snap => render(snap.val()), err => {
   toast("Error de conexión con la base de datos: " + err.message, true);
 });
 setInterval(checkAgenda, 5000);
+
+if (USE_JSON_VOICE) {
+  cargarAudioJson().catch(() => {});
+}
 </script>
 </body>
 </html>
