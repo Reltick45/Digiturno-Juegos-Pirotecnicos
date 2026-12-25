@@ -276,22 +276,20 @@ input[type=datetime-local]{color-scheme:dark}
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getDatabase, ref, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-
-// Pega aquí tu configuración real de Firebase Console (Configuración del proyecto -> Tus apps -> Web)
+  
 const firebaseConfig = {
-  apiKey: "TU_API_KEY",
-  authDomain: "TU_PROYECTO.firebaseapp.com",
-  databaseURL: "https://TU_PROYECTO-default-rtdb.firebaseio.com",
-  projectId: "TU_PROYECTO",
-  storageBucket: "TU_PROYECTO.appspot.com",
-  messagingSenderId: "000000000000",
-  appId: "1:000000000000:web:000000000000"
+  apiKey: "AIzaSyBO_vQHq88h1RJVXi0odeXeeVs77yDxm10",
+  authDomain: "digiturno--la-union.firebaseapp.com",
+  databaseURL: "https://digiturno--la-union-default-rtdb.firebaseio.com",
+  projectId: "digiturno--la-union",
+  storageBucket: "digiturno--la-union.firebasestorage.app",
+  messagingSenderId: "1058717146734",
+  appId: "1:1058717146734:web:e47859d4b407ab63ecd07f",
+  measurementId: "G-C47DQBB5MW"
 };
 
-// Cambia USE_AUTH a true cuando actives Correo/Contraseña en Firebase Authentication y cierres las reglas de escritura.
 const USE_AUTH = false;
 
-// Cambia USE_MP3_VOICE a true si subes los archivos MP3 (chime.mp3, call.mp3, approach.mp3, A.mp3...F.mp3, 0.mp3...9.mp3, erick.mp3, diego.mp3, oscar.mp3, anyela.mp3) a la carpeta audio/.
 const USE_MP3_VOICE = false;
 
 const SELLER_ORDER = ["erick", "diego", "oscar", "anyela"];
