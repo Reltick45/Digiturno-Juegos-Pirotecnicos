@@ -1,0 +1,913 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Digiturno | La Unión</title>
+<style>
+:root{font-family:Inter,Arial,sans-serif;color:#f4f6fa;background:#08121f;--navy:#0e1d2f;--panel:#14263a;--line:#2a3b50;--gold:#ffca61;--green:#63ddb2;--red:#f7a3a3;--muted:#aab9ca;--ink:#101c2b}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh}
+button,input,select{font:inherit}
+button{cursor:pointer;font-weight:700;border:0;border-radius:12px;padding:12px 16px;min-height:46px}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.primary{background:var(--gold);color:#162034}
+button.secondary{background:#24384e;color:#fff;border:1px solid var(--line)}
+button.danger{background:#402d37;color:#f8b4b4}
+button.subtle{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.wrap{max-width:1440px;margin:auto;padding:22px 26px 44px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:26px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:14px}
+.symbol{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--gold);color:var(--ink);font-size:28px;font-weight:900;flex:none}
+.brand strong{display:block;font-size:19px;letter-spacing:-.3px}
+.brand span{font-size:13px;color:var(--muted);display:block;margin-top:3px}
+.actions,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.connection{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
+.connection:before{content:'';width:9px;height:9px;border-radius:50%;background:var(--green)}
+.connection.off:before{background:var(--red)}
+.card{border-radius:20px;background:var(--navy);border:1px solid var(--line);padding:20px;min-width:0}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}
+.stat.current{background:var(--gold);color:var(--ink);border-color:transparent}
+.small{font-size:12px;font-weight:800;letter-spacing:.9px;text-transform:uppercase}
+.stat .big{font-size:clamp(38px,5.5vw,70px);font-weight:900;line-height:1.05;letter-spacing:-2px;font-variant-numeric:tabular-nums;margin:10px 0 4px}
+.stat .note{font-size:13px;opacity:.82}
+.sellers{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:14px}
+.seller-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.seller-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.seller-name{font-size:18px;font-weight:800}
+.seller-turn{font-size:44px;font-weight:900;line-height:1;letter-spacing:-1.5px;font-variant-numeric:tabular-nums;color:var(--gold)}
+.seller-turn.idle{color:var(--muted)}
+.seller-meta{font-size:12px;color:var(--muted)}
+.seller-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seller-btns .primary{grid-column:span 2;min-height:54px;font-size:16px}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(290px,1fr);gap:20px;margin-top:20px}
+.sectiontitle{font-size:19px;margin:0 0 14px;letter-spacing:-.2px}
+.muted{color:var(--muted);font-size:13px;line-height:1.5}
+.formrow{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.formrow>label{flex:1;min-width:130px}
+label{display:block;font-size:13px;font-weight:600;color:var(--muted)}
+input,select{display:block;width:100%;background:#0a1727;border:1px solid var(--line);color:#fff;border-radius:10px;padding:11px;margin-top:6px;min-height:44px}
+input[type=datetime-local]{color-scheme:dark}
+.list{margin-top:12px;display:flex;flex-direction:column;gap:8px;max-height:290px;overflow:auto}
+.listitem{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;background:#122439;border:1px solid var(--line);border-radius:12px}
+.listitem strong{font-variant-numeric:tabular-nums;font-size:16px}
+.listitem time{font-size:12px;color:var(--muted);display:block;margin-top:2px}
+.listitem button{padding:7px 10px;min-height:32px;font-size:12px}
+.empty{border:1px dashed var(--line);color:var(--muted);padding:16px;border-radius:12px;text-align:center;font-size:13px}
+.badge{color:#86ebc3;background:#183b36;border-radius:99px;padding:4px 9px;font-size:12px;font-weight:700;white-space:nowrap}
+.settings{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.settings .wide{grid-column:span 2}
+.solo{max-width:560px;margin:0 auto;padding:20px 16px 40px}
+.solo-box{background:var(--navy);border:1px solid var(--line);border-radius:22px;padding:22px;text-align:center}
+.solo-big{font-size:clamp(76px,22vw,130px);font-weight:950;letter-spacing:-3px;color:var(--gold);line-height:1;margin:14px 0}
+.solo-next{width:100%;min-height:76px;font-size:21px;margin:16px 0 10px}
+.mini-strip{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.mini-item{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:left}
+.mini-item strong{display:block;font-size:13px;color:var(--muted)}
+.mini-item span{font-size:24px;font-weight:900;font-variant-numeric:tabular-nums}
+.screen{min-height:100dvh;padding:clamp(18px,3.2vw,44px);display:flex;flex-direction:column;gap:20px;background:radial-gradient(ellipse at 45% 40%,#1c3851 0%,#0b1726 60%,#07101b 100%)}
+.screen .top{margin:0}
+.screen .brand strong{font-size:clamp(20px,2.4vw,34px)}
+.clock{font-size:clamp(20px,2.8vw,36px);font-weight:800;font-variant-numeric:tabular-nums}
+.screenmain{flex:1;display:grid;grid-template-columns:1.85fr 1fr;gap:clamp(16px,2.2vw,30px);min-height:0}
+.screenbox{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border-radius:clamp(20px,2.5vw,34px);padding:24px;border:1px solid #ffffff14;background:#142a40}
+.screenbox.now{background:var(--gold);color:#122236;box-shadow:0 20px 80px #ffca611c}
+.screenbox .label{font-size:clamp(18px,2.5vw,34px);letter-spacing:.05em;font-weight:800;text-transform:uppercase}
+.screenbox .number{font-size:clamp(74px,16vw,250px);line-height:1;letter-spacing:-.05em;font-weight:950;font-variant-numeric:tabular-nums;margin:8px 0}
+.seller-banner{margin-top:10px;padding:12px 26px;border-radius:99px;background:#122236;color:var(--gold);font-size:clamp(22px,3.6vw,50px);font-weight:900;letter-spacing:-.5px}
+.screen-side{display:flex;flex-direction:column;gap:16px;min-height:0}
+.nextbox{background:#142a40;border:1px solid #ffffff18;border-radius:26px;padding:18px;text-align:center}
+.nextbox .label{font-size:clamp(15px,1.7vw,22px);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:800}
+.nextbox .number{font-size:clamp(46px,7vw,92px);font-weight:950;line-height:1.08;font-variant-numeric:tabular-nums}
+.active-board{flex:1;background:#0e1e30;border:1px solid #ffffff14;border-radius:26px;padding:18px;display:flex;flex-direction:column;gap:10px}
+.active-board h3{margin:0 0 4px;font-size:clamp(14px,1.5vw,19px);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.board-row{display:flex;align-items:center;justify-content:space-between;background:#162c43;border-radius:14px;padding:10px 16px;gap:10px}
+.board-row .bn{font-size:clamp(18px,2vw,28px);font-weight:800}
+.board-row .bt{font-size:clamp(24px,2.8vw,38px);font-weight:950;color:var(--gold);font-variant-numeric:tabular-nums}
+.board-row .bt.idle{color:#7f93a8;font-size:clamp(16px,1.6vw,22px)}
+.video{width:100%;max-height:18vh;object-fit:contain;display:none;background:#000;border-radius:14px}
+.video.visible{display:block}
+.screenfooter{display:flex;align-items:center;justify-content:space-between;gap:14px;color:var(--muted);font-size:clamp(14px,1.6vw,20px)}
+.livepill{display:inline-flex;align-items:center;gap:8px;color:var(--green);font-weight:700}
+.livepill:before{content:'';width:10px;height:10px;border-radius:50%;background:var(--green)}
+.livepill.off{color:var(--red)}
+.livepill.off:before{background:var(--red)}
+.flash{animation:announce 1s cubic-bezier(.2,.8,.25,1) 2}
+@keyframes announce{50%{box-shadow:0 0 0 12px #ffcf8677,0 0 90px #ffd07777;transform:scale(1.012)}}
+.notice{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:20;padding:13px 20px;border-radius:12px;background:#263b51;box-shadow:0 8px 30px #0009;max-width:92vw;text-align:center;display:none}
+.notice.error{background:#632e3f}
+.modal-bg{position:fixed;inset:0;background:#040b14d9;display:grid;place-items:center;z-index:30;padding:16px}
+.modal{width:100%;max-width:380px;background:var(--navy);border:1px solid var(--line);border-radius:20px;padding:24px}
+.links-bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.links-bar a{font-size:12px;color:var(--gold);text-decoration:none;border:1px solid var(--line);border-radius:99px;padding:5px 11px;background:#0a1727}
+.hidden{display:none!important}
+@media(max-width:920px){.grid,.screenmain{grid-template-columns:1fr}.settings{grid-template-columns:1fr}.settings .wide{grid-column:auto}}
+@media(max-width:520px){.wrap{padding:14px}.stats{grid-template-columns:1fr}.formrow{flex-direction:column;align-items:stretch}}
+</style>
+</head>
+<body>
+
+<main id="admin" class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="symbol">✦</div>
+      <div>
+        <strong id="brandName">Juegos Pirotécnicos La Unión</strong>
+        <span>Digiturno en la nube · Panel multi-vendedor</span>
+      </div>
+    </div>
+    <div class="actions">
+      <span id="status" class="connection off">Conectando</span>
+      <button class="secondary" id="openScreen">Abrir pantalla TV</button>
+      <button class="subtle hidden" id="logoutBtn">Cerrar sesión</button>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="stats">
+      <div class="stat current">
+        <div class="small">Último llamado</div>
+        <div id="adminCurrent" class="big">—</div>
+        <div id="adminCurrentSeller" class="note">Sin llamado</div>
+      </div>
+      <div class="stat">
+        <div class="small">Próximo disponible para todos</div>
+        <div id="adminNext" class="big">A10</div>
+        <div id="today" class="note"></div>
+      </div>
+    </div>
+
+    <div id="sellerGrid" class="sellers"></div>
+    <div class="links-bar" id="sellerLinks"></div>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2 class="sectiontitle">Control manual y prueba de voz</h2>
+      <div class="formrow">
+        <label>Código de turno<input id="manualTurn" type="text" maxlength="3" value="A10" autocapitalize="characters"></label>
+        <label>Vendedor<select id="manualSeller"></select></label>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button id="directBtn" class="primary">Llamar ahora (sin mover el próximo)</button>
+        <button id="setBtn" class="secondary">Fijar como próximo en fila</button>
+      </div>
+      <p class="muted" style="margin-top:10px">«Llamar ahora» sirve para recuperar un turno atrasado sin repetir ni alterar el siguiente número de la cola. «Fijar como próximo» cambia el número desde el cual seguirán saliendo todos.</p>
+      <div class="row" style="margin-top:12px">
+        <button class="secondary" id="testAudio">Probar audio en este equipo</button>
+      </div>
+
+      <h2 class="sectiontitle" style="margin-top:24px">Agendar llamado</h2>
+      <div class="formrow">
+        <label>Turno<input id="scheduleTurn" type="text" maxlength="3" value="A10" autocapitalize="characters"></label>
+        <label>Vendedor<select id="scheduleSeller"></select></label>
+        <label>Fecha y hora<input id="scheduleDate" type="datetime-local"></label>
+      </div>
+      <button class="primary" id="scheduleBtn" style="width:100%;margin-top:10px">Programar llamado</button>
+      <div class="list" id="agendaList"></div>
+    </section>
+
+    <section class="card">
+      <h2 class="sectiontitle">Historial reciente</h2>
+      <div id="history" class="list"></div>
+
+      <h2 class="sectiontitle" style="margin-top:24px">Configuración</h2>
+      <div class="settings">
+        <label class="wide">Establecimiento<input id="cfgTitle" maxlength="80"></label>
+        <label class="wide">Subtítulo pantalla<input id="cfgDesk" maxlength="60"></label>
+        <label>Series del rollo<select id="cfgSeries"><option value="5">A–E · 500 turnos</option><option value="6">A–F · 600 turnos</option></select></label>
+        <label>Inicio de serie<select id="cfgStart"><option value="0">00 a 99</option><option value="1">01 a 00</option></select></label>
+        <label class="wide">Sentido del rollo<select id="cfgOrder"><option value="asc">Ascendente · A00, A01…</option><option value="desc">Descendente · E99, E98…</option></select></label>
+        <label class="wide">Video opcional (HTTPS MP4)<input id="cfgVideo" type="url" placeholder="https://.../video.mp4"></label>
+      </div>
+      <div class="actions" style="margin-top:14px">
+        <button id="saveCfg" class="primary">Guardar ajustes</button>
+        <button id="resetBtn" class="danger">Reiniciar turnos</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<main id="solo" class="solo hidden">
+  <header class="top" style="margin-bottom:16px">
+    <div class="brand">
+      <div class="symbol">✦</div>
+      <div>
+        <strong id="soloSellerName">Vendedor</strong>
+        <span id="soloBrand">La Unión</span>
+      </div>
+    </div>
+    <span id="soloStatus" class="connection off">Conectando</span>
+  </header>
+  <div class="solo-box">
+    <div class="small" style="color:var(--muted)">Mi turno actual</div>
+    <div id="soloCurrent" class="solo-big">—</div>
+    <div id="soloMeta" class="muted">Sin turno asignado</div>
+    <button id="soloNextBtn" class="primary solo-next">Llamar siguiente (—)</button>
+    <div class="row" style="justify-content:center">
+      <button id="soloRepeatBtn" class="secondary" style="flex:1">Repetir</button>
+      <button id="soloReleaseBtn" class="subtle" style="flex:1">Liberar</button>
+    </div>
+    <div class="formrow" style="margin-top:16px">
+      <label style="text-align:left">Rescatar turno puntual<input id="soloManual" type="text" maxlength="3" placeholder="Ej: A05" autocapitalize="characters"></label>
+      <button id="soloManualBtn" class="secondary">Llamar</button>
+    </div>
+  </div>
+  <div class="muted" style="margin:18px 0 8px">Estado de los demás vendedores</div>
+  <div id="soloOthers" class="mini-strip"></div>
+</main>
+
+<main id="screen" class="screen hidden">
+  <header class="top">
+    <div class="brand">
+      <div class="symbol">✦</div>
+      <div>
+        <strong id="screenBrand">Juegos Pirotécnicos La Unión</strong>
+        <span id="screenDesk">Puntos de atención</span>
+      </div>
+    </div>
+    <div class="actions">
+      <div class="clock" id="clock">--:--</div>
+      <button id="enableAudio" class="primary">Activar sonido</button>
+      <button id="full" class="secondary">Pantalla completa</button>
+    </div>
+  </header>
+
+  <div class="screenmain">
+    <div class="screenbox now" id="activeBox">
+      <div class="label">Turno llamado</div>
+      <div class="number" id="screenCurrent">—</div>
+      <div class="seller-banner" id="screenSeller">Espere el llamado</div>
+    </div>
+    <div class="screen-side">
+      <div class="nextbox">
+        <div class="label">Próximo en fila</div>
+        <div class="number" id="screenNext">A10</div>
+      </div>
+      <div class="active-board">
+        <h3>En atención ahora</h3>
+        <div id="screenBoard"></div>
+      </div>
+    </div>
+  </div>
+
+  <video class="video" id="video" autoplay loop muted playsinline></video>
+  <footer class="screenfooter">
+    <strong>Gracias por su paciencia.</strong>
+    <span id="screenStatus" class="livepill off">Conectando…</span>
+  </footer>
+</main>
+
+<div id="authModal" class="modal-bg hidden">
+  <form id="authForm" class="modal">
+    <h2 class="sectiontitle">Acceso de vendedores</h2>
+    <p class="muted" style="margin-top:0">Inicia sesión una vez en este equipo para emitir o cambiar turnos.</p>
+    <label>Correo<input id="loginEmail" type="email" required></label>
+    <label style="margin-top:10px">Contraseña<input id="loginPass" type="password" required></label>
+    <button type="submit" class="primary" style="width:100%;margin-top:16px">Entrar</button>
+  </form>
+</div>
+
+<div id="notice" role="status" class="notice"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getDatabase, ref, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+
+// Pega aquí tu configuración real de Firebase Console (Configuración del proyecto -> Tus apps -> Web)
+const firebaseConfig = {
+  apiKey: "TU_API_KEY",
+  authDomain: "TU_PROYECTO.firebaseapp.com",
+  databaseURL: "https://TU_PROYECTO-default-rtdb.firebaseio.com",
+  projectId: "TU_PROYECTO",
+  storageBucket: "TU_PROYECTO.appspot.com",
+  messagingSenderId: "000000000000",
+  appId: "1:000000000000:web:000000000000"
+};
+
+// Cambia USE_AUTH a true cuando actives Correo/Contraseña en Firebase Authentication y cierres las reglas de escritura.
+const USE_AUTH = false;
+
+// Cambia USE_MP3_VOICE a true si subes los archivos MP3 (chime.mp3, call.mp3, approach.mp3, A.mp3...F.mp3, 0.mp3...9.mp3, erick.mp3, diego.mp3, oscar.mp3, anyela.mp3) a la carpeta audio/.
+const USE_MP3_VOICE = false;
+
+const SELLER_ORDER = ["erick", "diego", "oscar", "anyela"];
+const DB_PATH = "digiturno_la_union";
+
+const defaultState = {
+  config: {
+    title: "Juegos Pirotécnicos La Unión",
+    desk: "Puntos de atención",
+    series: 5,
+    start: 0,
+    order: "asc",
+    video: ""
+  },
+  nextTurn: 11, // A10 cuando start = 0
+  seq: 0,
+  lastCall: null,
+  sellers: {
+    erick:  { name: "Erick",  current: 5,  calledAt: null, served: 3 },
+    diego:  { name: "Diego",  current: 8,  calledAt: null, served: 1 },
+    oscar:  { name: "Oscar",  current: 9,  calledAt: null, served: 1 },
+    anyela: { name: "Anyela", current: 10, calledAt: null, served: 1 }
+  },
+  events: [],
+  history: [],
+  agenda: []
+};
+
+const params = new URLSearchParams(location.search);
+const isScreen = params.get("vista") === "pantalla";
+const soloId = (params.get("vendedor") || "").toLowerCase();
+const isSolo = !isScreen && Boolean(soloId);
+
+const $ = id => document.getElementById(id);
+let state = structuredClone(defaultState);
+let formLoaded = false;
+let audioEnabled = false;
+let speaking = false;
+let lastSeenSeq = null;
+let audioQueue = [];
+let audioCtx = null;
+let txBusy = false;
+let toastTimer;
+const sellerDom = new Map();
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const auth = getAuth(app);
+const rootRef = ref(db, DB_PATH);
+
+function el(tag, txt, cl) {
+  const n = document.createElement(tag);
+  if (txt != null) n.textContent = txt;
+  if (cl) n.className = cl;
+  return n;
+}
+
+function toast(msg, err = false) {
+  const n = $("notice");
+  n.textContent = msg;
+  n.classList.toggle("error", err);
+  n.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { n.style.display = "none"; }, 3800);
+}
+
+function code(n, cfg = state.config) {
+  if (n == null) return "—";
+  const x = n - 1;
+  const letter = String.fromCharCode(65 + Math.floor(x / 100));
+  const num = String((x % 100 + Number(cfg?.start || 0)) % 100).padStart(2, "0");
+  return letter + num;
+}
+
+function parseCode(raw, cfg = state.config) {
+  const m = String(raw || "").trim().toUpperCase().match(/^([A-F])(\d{1,2})$/);
+  if (!m) return null;
+  const letterIdx = m[1].charCodeAt(0) - 65;
+  const series = Number(cfg?.series) || 5;
+  if (letterIdx < 0 || letterIdx >= series) return null;
+  const start = Number(cfg?.start) || 0;
+  const offset = (Number(m[2]) - start + 100) % 100;
+  return letterIdx * 100 + offset + 1;
+}
+
+function nextIndex(n, cfg = state.config) {
+  const max = (Number(cfg?.series) || 5) * 100;
+  return cfg?.order === "desc" ? (n <= 1 ? max : n - 1) : (n >= max ? 1 : n + 1);
+}
+
+function getSellerKeys(s = state) {
+  const keys = Object.keys(s?.sellers || {});
+  return [...SELLER_ORDER.filter(k => keys.includes(k)), ...keys.filter(k => !SELLER_ORDER.includes(k))];
+}
+
+function timeFmt(t) {
+  if (!t) return "Sin llamado";
+  return new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit", hour12: true }).format(t);
+}
+
+function fullFmt(t) {
+  return new Intl.DateTimeFormat("es-CO", { dateStyle: "short", timeStyle: "short" }).format(t);
+}
+
+function pushEvent(data, ev) {
+  const seq = (data.seq || 0) + 1;
+  data.seq = seq;
+  const item = { ...ev, seq };
+  data.lastCall = item;
+  data.events = Array.isArray(data.events) ? data.events : [];
+  data.events.push(item);
+  if (data.events.length > 20) data.events = data.events.slice(-20);
+  data.history = Array.isArray(data.history) ? data.history : [];
+  data.history.unshift(item);
+  if (data.history.length > 40) data.history.length = 40;
+}
+
+function ensureBase(cur) {
+  const base = cur ? structuredClone(cur) : structuredClone(defaultState);
+  base.config = { ...defaultState.config, ...(base.config || {}) };
+  base.sellers = base.sellers || structuredClone(defaultState.sellers);
+  if (!Number.isInteger(base.nextTurn) || base.nextTurn < 1) base.nextTurn = 1;
+  return base;
+}
+
+async function runTx(mutator, okMsg) {
+  if (txBusy) return;
+  txBusy = true;
+  try {
+    const res = await runTransaction(rootRef, cur => mutator(ensureBase(cur)));
+    if (res.committed && okMsg) toast(okMsg);
+    return res.snapshot.val();
+  } catch (e) {
+    toast("No se pudo guardar: " + (e.message || e), true);
+  } finally {
+    txBusy = false;
+  }
+}
+
+async function callNext(sellerId) {
+  const snap = await runTx(data => {
+    const s = data.sellers[sellerId];
+    if (!s) return data;
+    const taken = data.nextTurn;
+    data.nextTurn = nextIndex(taken, data.config);
+    const now = Date.now();
+    s.current = taken;
+    s.calledAt = now;
+    s.served = (s.served || 0) + 1;
+    pushEvent(data, { turn: taken, sellerId, sellerName: s.name, kind: "Siguiente", at: now });
+    return data;
+  });
+  if (snap?.lastCall) toast("Turno " + code(snap.lastCall.turn, snap.config) + " asignado a " + snap.lastCall.sellerName);
+}
+
+async function repeatTurn(sellerId) {
+  await runTx(data => {
+    const s = data.sellers[sellerId];
+    if (!s || s.current == null) return data;
+    pushEvent(data, { turn: s.current, sellerId, sellerName: s.name, kind: "Repetido", at: Date.now() });
+    return data;
+  }, "Turno repetido en pantalla");
+}
+
+async function releaseTurn(sellerId) {
+  await runTx(data => {
+    const s = data.sellers[sellerId];
+    if (!s) return data;
+    s.current = null;
+    return data;
+  }, "Puesto liberado");
+}
+
+async function callDirect(sellerId, rawCode) {
+  const turn = parseCode(rawCode);
+  if (!turn) { toast("Código inválido para la serie configurada.", true); return; }
+  await runTx(data => {
+    const s = data.sellers[sellerId];
+    if (!s) return data;
+    const now = Date.now();
+    s.current = turn;
+    s.calledAt = now;
+    pushEvent(data, { turn, sellerId, sellerName: s.name, kind: "Manual", at: now });
+    return data;
+  }, "Turno " + code(turn) + " llamado sin mover la cola");
+}
+
+function setConnected(ok) {
+  const txt = ok ? "En línea" : "Sin conexión";
+  $("status").textContent = txt;
+  $("status").classList.toggle("off", !ok);
+  $("soloStatus").textContent = txt;
+  $("soloStatus").classList.toggle("off", !ok);
+  $("screenStatus").textContent = ok ? "Digiturno · En línea" : "Reconectando…";
+  $("screenStatus").classList.toggle("off", !ok);
+}
+
+function setupSellerControls(keys) {
+  const grid = $("sellerGrid");
+  grid.replaceChildren();
+  sellerDom.clear();
+  const links = $("sellerLinks");
+  links.replaceChildren();
+  $("manualSeller").replaceChildren();
+  $("scheduleSeller").replaceChildren();
+
+  keys.forEach(k => {
+    const name = state.sellers[k].name;
+    const card = el("div", null, "seller-card");
+    const head = el("div", null, "seller-head");
+    const nEl = el("span", name, "seller-name");
+    const servedEl = el("span", "0 atend.", "badge");
+    head.append(nEl, servedEl);
+
+    const turnEl = el("div", "—", "seller-turn idle");
+    const metaEl = el("div", "Libre", "seller-meta");
+    const btns = el("div", null, "seller-btns");
+    const nextB = el("button", "Siguiente turno", "primary");
+    const repB = el("button", "Repetir", "secondary");
+    const relB = el("button", "Liberar", "subtle");
+    nextB.onclick = () => callNext(k);
+    repB.onclick = () => repeatTurn(k);
+    relB.onclick = () => releaseTurn(k);
+    btns.append(nextB, repB, relB);
+    card.append(head, turnEl, metaEl, btns);
+    grid.append(card);
+    sellerDom.set(k, { nEl, servedEl, turnEl, metaEl, nextB, repB, relB });
+
+    const a = el("a", "Abrir vista solo de " + name);
+    a.href = location.pathname + "?vendedor=" + encodeURIComponent(k);
+    links.append(a);
+
+    $("manualSeller").append(new Option(name, k));
+    $("scheduleSeller").append(new Option(name, k));
+  });
+}
+
+function render(s) {
+  state = ensureBase(s);
+  const cfg = state.config;
+  const keys = getSellerKeys(state);
+
+  $("brandName").textContent = $("screenBrand").textContent = $("soloBrand").textContent = cfg.title;
+  $("screenDesk").textContent = cfg.desk;
+  $("adminCurrent").textContent = code(state.lastCall?.turn, cfg);
+  $("adminCurrentSeller").textContent = state.lastCall
+    ? "Con " + state.lastCall.sellerName + " · " + timeFmt(state.lastCall.at)
+    : "Sin llamado";
+  $("adminNext").textContent = code(state.nextTurn, cfg);
+
+  if (sellerDom.size !== keys.length || keys.some(k => !sellerDom.has(k))) {
+    setupSellerControls(keys);
+  }
+
+  keys.forEach(k => {
+    const item = state.sellers[k];
+    const d = sellerDom.get(k);
+    d.nEl.textContent = item.name;
+    d.servedEl.textContent = (item.served || 0) + " atend.";
+    d.turnEl.textContent = code(item.current, cfg);
+    d.turnEl.classList.toggle("idle", item.current == null);
+    d.metaEl.textContent = item.current != null ? "Llamado: " + timeFmt(item.calledAt) : "Disponible";
+    d.nextB.textContent = "Siguiente (" + code(state.nextTurn, cfg) + ")";
+    d.repB.disabled = item.current == null;
+    d.relB.disabled = item.current == null;
+  });
+
+  if (!formLoaded) {
+    $("manualTurn").value = code(state.nextTurn, cfg);
+    $("scheduleTurn").value = code(state.nextTurn, cfg);
+    $("cfgTitle").value = cfg.title;
+    $("cfgDesk").value = cfg.desk;
+    $("cfgSeries").value = String(cfg.series);
+    $("cfgStart").value = String(cfg.start);
+    $("cfgOrder").value = cfg.order;
+    $("cfgVideo").value = cfg.video || "";
+    formLoaded = true;
+  }
+
+  // Vista solo vendedor
+  if (isSolo) {
+    const me = state.sellers[soloId];
+    if (me) {
+      $("soloSellerName").textContent = me.name;
+      $("soloCurrent").textContent = code(me.current, cfg);
+      $("soloMeta").textContent = me.current != null ? "Atendiendo · " + timeFmt(me.calledAt) : "Libre · listo para llamar";
+      $("soloNextBtn").textContent = "Llamar siguiente (" + code(state.nextTurn, cfg) + ")";
+      $("soloRepeatBtn").disabled = me.current == null;
+      $("soloReleaseBtn").disabled = me.current == null;
+    } else {
+      $("soloSellerName").textContent = "Vendedor no encontrado";
+      $("soloNextBtn").disabled = true;
+    }
+    const others = $("soloOthers");
+    others.replaceChildren();
+    keys.filter(k => k !== soloId).forEach(k => {
+      const box = el("div", null, "mini-item");
+      box.append(el("strong", state.sellers[k].name), el("span", code(state.sellers[k].current, cfg)));
+      others.append(box);
+    });
+  }
+
+  // Pantalla TV
+  $("screenCurrent").textContent = code(state.lastCall?.turn, cfg);
+  $("screenSeller").textContent = state.lastCall ? "Con " + state.lastCall.sellerName : "Espere el llamado";
+  $("screenNext").textContent = code(state.nextTurn, cfg);
+
+  const board = $("screenBoard");
+  board.replaceChildren();
+  keys.forEach(k => {
+    const item = state.sellers[k];
+    const row = el("div", null, "board-row");
+    const turnVal = item.current != null ? code(item.current, cfg) : "Libre";
+    row.append(el("span", item.name, "bn"), el("span", turnVal, item.current != null ? "bt" : "bt idle"));
+    board.append(row);
+  });
+
+  const v = $("video");
+  if (cfg.video) {
+    if (v.dataset.url !== cfg.video) { v.src = cfg.video; v.dataset.url = cfg.video; v.classList.add("visible"); }
+  } else {
+    v.classList.remove("visible");
+    if (v.dataset.url) { v.removeAttribute("src"); v.dataset.url = ""; }
+  }
+
+  // Agenda e historial
+  const agenda = Array.isArray(state.agenda) ? state.agenda.slice().sort((a, b) => a.at - b.at) : [];
+  const agendaList = $("agendaList");
+  agendaList.replaceChildren();
+  if (!agenda.length) agendaList.append(el("div", "No hay llamados programados.", "empty"));
+  agenda.forEach(a => {
+    const row = el("div", null, "listitem");
+    const info = el("div");
+    info.append(el("strong", "Turno " + code(a.turn, cfg) + " · " + (state.sellers[a.sellerId]?.name || "")), el("time", fullFmt(a.at)));
+    row.append(info);
+    if (a.status === "pendiente") {
+      const b = el("button", "Cancelar", "subtle");
+      b.onclick = () => runTx(data => {
+        data.agenda = (data.agenda || []).filter(x => x.id !== a.id);
+        return data;
+      }, "Llamado cancelado");
+      row.append(b);
+    } else {
+      row.append(el("span", "Llamado", "badge"));
+    }
+    agendaList.append(row);
+  });
+
+  const hist = Array.isArray(state.history) ? state.history : [];
+  const histEl = $("history");
+  histEl.replaceChildren();
+  if (!hist.length) histEl.append(el("div", "Aún no se han llamado turnos.", "empty"));
+  hist.forEach(h => {
+    const row = el("div", null, "listitem");
+    const info = el("div");
+    info.append(el("strong", "Turno " + code(h.turn, cfg) + " · " + h.sellerName), el("time", fullFmt(h.at)));
+    row.append(info, el("span", h.kind, "badge"));
+    histEl.append(row);
+  });
+
+  // Cola de anuncios sin cortar el audio anterior
+  const seq = Number(state.seq) || 0;
+  if (lastSeenSeq === null || seq < lastSeenSeq) {
+    lastSeenSeq = seq;
+  } else if (seq > lastSeenSeq) {
+    const fresh = (Array.isArray(state.events) ? state.events : [])
+      .filter(ev => ev.seq > lastSeenSeq)
+      .sort((a, b) => a.seq - b.seq);
+    lastSeenSeq = seq;
+    if (fresh.length) {
+      $("activeBox").classList.remove("flash");
+      void $("activeBox").offsetWidth;
+      $("activeBox").classList.add("flash");
+      if (isScreen && audioEnabled) {
+        fresh.forEach(ev => audioQueue.push(ev));
+        drainAudioQueue();
+      }
+    }
+  }
+}
+
+function playChime() {
+  return new Promise(resolve => {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const now = audioCtx.currentTime;
+      [[660, 0, 0.25], [880, 0.22, 0.4]].forEach(([freq, delay, dur]) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + delay);
+        gain.gain.setValueAtTime(0.001, now + delay);
+        gain.gain.exponentialRampToValueAtTime(0.28, now + delay + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + delay);
+        osc.stop(now + delay + dur + 0.04);
+      });
+      setTimeout(resolve, 680);
+    } catch {
+      resolve();
+    }
+  });
+}
+
+function playClip(url) {
+  return new Promise((resolve, reject) => {
+    const a = new Audio(url);
+    a.onended = () => resolve();
+    a.onerror = () => reject(new Error("Falta " + url));
+    a.play().catch(reject);
+  });
+}
+
+async function speakMp3(ev) {
+  const c = code(ev.turn, state.config);
+  const files = [
+    "audio/chime.mp3",
+    "audio/call.mp3",
+    ...c.split("").map(ch => "audio/" + ch + ".mp3"),
+    "audio/approach.mp3",
+    "audio/" + ev.sellerId + ".mp3"
+  ];
+  for (const f of files) await playClip(f);
+}
+
+function formatCodeForSpeech(c) {
+  const letter = c[0];
+  const digits = c.slice(1);
+  if (digits.startsWith("0")) return letter + ", cero, " + digits[1];
+  return letter + ", " + digits;
+}
+
+function speakTts(text) {
+  return new Promise(resolve => {
+    if (!("speechSynthesis" in window)) { resolve(); return; }
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    const u = new SpeechSynthesisUtterance(text);
+    const voices = speechSynthesis.getVoices();
+    const pick = voices.find(v => /es[-_]CO/i.test(v.lang)) || voices.find(v => /^es/i.test(v.lang));
+    if (pick) u.voice = pick;
+    u.lang = pick?.lang || "es-CO";
+    u.rate = 0.96;
+    u.onend = finish;
+    u.onerror = finish;
+    speechSynthesis.speak(u);
+    setTimeout(finish, 8000);
+  });
+}
+
+async function drainAudioQueue() {
+  if (speaking || !audioQueue.length) return;
+  speaking = true;
+  while (audioQueue.length) {
+    const ev = audioQueue.shift();
+    if (USE_MP3_VOICE) {
+      try {
+        await speakMp3(ev);
+        continue;
+      } catch {
+        // Si falta algún MP3, cae automáticamente a voz sintetizada
+      }
+    }
+    await playChime();
+    const phrase = "Turno " + formatCodeForSpeech(code(ev.turn, state.config)) + ". Acercarse con " + ev.sellerName + ".";
+    await speakTts(phrase);
+  }
+  speaking = false;
+}
+
+async function checkAgenda() {
+  if (USE_AUTH && !auth.currentUser) return;
+  const now = Date.now();
+  const hasDue = Array.isArray(state.agenda) && state.agenda.some(a => a.status === "pendiente" && a.at <= now);
+  if (!hasDue) return;
+  await runTx(data => {
+    const list = Array.isArray(data.agenda) ? data.agenda : [];
+    const due = list.find(a => a.status === "pendiente" && a.at <= Date.now());
+    if (!due) return data;
+    due.status = "llamado";
+    const s = data.sellers[due.sellerId];
+    if (s) {
+      s.current = due.turn;
+      s.calledAt = Date.now();
+      pushEvent(data, { turn: due.turn, sellerId: due.sellerId, sellerName: s.name, kind: "Agendado", at: Date.now() });
+    }
+    return data;
+  });
+}
+
+// Eventos de interfaz
+$("openScreen").onclick = () => window.open(location.pathname + "?vista=pantalla", "digiturno-pantalla");
+$("directBtn").onclick = () => callDirect($("manualSeller").value, $("manualTurn").value);
+$("setBtn").onclick = async () => {
+  const turn = parseCode($("manualTurn").value);
+  if (!turn) { toast("Código inválido.", true); return; }
+  await runTx(data => { data.nextTurn = turn; return data; }, "Próximo turno fijado en " + code(turn));
+};
+$("testAudio").onclick = async () => {
+  await playChime();
+  await speakTts("Prueba de sonido correcta. Turno A, diez, con Erick.");
+};
+$("scheduleBtn").onclick = async () => {
+  const turn = parseCode($("scheduleTurn").value);
+  const at = new Date($("scheduleDate").value).getTime();
+  const sellerId = $("scheduleSeller").value;
+  if (!turn || Number.isNaN(at)) { toast("Revisa el código y la fecha.", true); return; }
+  await runTx(data => {
+    data.agenda = Array.isArray(data.agenda) ? data.agenda : [];
+    data.agenda.push({ id: "ag_" + Date.now(), turn, sellerId, at, status: "pendiente" });
+    return data;
+  }, "Llamado agendado");
+};
+$("saveCfg").onclick = async () => {
+  await runTx(data => {
+    data.config = {
+      title: $("cfgTitle").value.trim() || "Juegos Pirotécnicos La Unión",
+      desk: $("cfgDesk").value.trim() || "Puntos de atención",
+      series: Number($("cfgSeries").value) || 5,
+      start: Number($("cfgStart").value) || 0,
+      order: $("cfgOrder").value === "desc" ? "desc" : "asc",
+      video: $("cfgVideo").value.trim()
+    };
+    return data;
+  }, "Ajustes guardados");
+  formLoaded = false;
+};
+$("resetBtn").onclick = async () => {
+  if (!confirm("¿Reiniciar turnos, puestos activos, historial y agenda?")) return;
+  const startRaw = prompt("¿Desde qué código empieza el nuevo ciclo?", "A00");
+  if (startRaw === null) return;
+  const startTurn = parseCode(startRaw);
+  if (!startTurn) { toast("Código inválido.", true); return; }
+  await runTx(data => {
+    data.nextTurn = startTurn;
+    data.lastCall = null;
+    data.events = [];
+    data.history = [];
+    data.agenda = [];
+    data.seq = (data.seq || 0) + 1;
+    Object.keys(data.sellers).forEach(k => {
+      data.sellers[k].current = null;
+      data.sellers[k].calledAt = null;
+      data.sellers[k].served = 0;
+    });
+    return data;
+  }, "Turnos reiniciados en " + code(startTurn));
+};
+
+$("soloNextBtn").onclick = () => callNext(soloId);
+$("soloRepeatBtn").onclick = () => repeatTurn(soloId);
+$("soloReleaseBtn").onclick = () => releaseTurn(soloId);
+$("soloManualBtn").onclick = () => callDirect(soloId, $("soloManual").value);
+
+$("enableAudio").onclick = async () => {
+  audioEnabled = !audioEnabled;
+  $("enableAudio").textContent = audioEnabled ? "Sonido activado" : "Activar sonido";
+  if (audioEnabled) {
+    await playChime();
+    await speakTts("Sonido activado");
+  }
+};
+$("full").onclick = async () => {
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+    else await document.exitFullscreen();
+  } catch {
+    toast("Usa F11 en el navegador para pantalla completa.", true);
+  }
+};
+
+$("authForm").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await signInWithEmailAndPassword(auth, $("loginEmail").value, $("loginPass").value);
+    $("authModal").classList.add("hidden");
+  } catch {
+    toast("Correo o contraseña incorrectos.", true);
+  }
+};
+$("logoutBtn").onclick = () => signOut(auth);
+
+// Arranque
+$("today").textContent = new Intl.DateTimeFormat("es-CO", { dateStyle: "full" }).format(new Date());
+const future = new Date(Date.now() + 5 * 60000);
+future.setMinutes(future.getMinutes() - future.getTimezoneOffset());
+$("scheduleDate").value = future.toISOString().slice(0, 16);
+const tick = () => { $("clock").textContent = timeFmt(new Date()); };
+tick();
+setInterval(tick, 1000);
+
+if (isScreen) {
+  $("admin").classList.add("hidden");
+  $("screen").classList.remove("hidden");
+  document.title = "Pantalla de turnos | La Unión";
+} else if (isSolo) {
+  $("admin").classList.add("hidden");
+  $("solo").classList.remove("hidden");
+}
+
+if (USE_AUTH && !isScreen) {
+  $("logoutBtn").classList.remove("hidden");
+  onAuthStateChanged(auth, user => {
+    $("authModal").classList.toggle("hidden", Boolean(user));
+  });
+}
+
+onValue(ref(db, ".info/connected"), snap => setConnected(snap.val() === true));
+onValue(rootRef, snap => render(snap.val()), err => {
+  setConnected(false);
+  toast("Error de conexión con la base de datos: " + err.message, true);
+});
+setInterval(checkAgenda, 5000);
+</script>
+</body>
+</html>
