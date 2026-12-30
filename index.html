@@ -760,11 +760,11 @@ function cargarAudioJson() {
 
 function obtenerPcm(clave) {
   if (!clave) return null;
-  if (pcmDecodificado[clave]) return pcmDecodificado[clave];
-  const lower = clave.toLowerCase();
-  if (pcmDecodificado[lower]) return pcmDecodificado[lower];
-  const upper = clave.toUpperCase();
-  if (pcmDecodificado[upper]) return pcmDecodificado[upper];
+  const candidatos = [clave, clave.toLowerCase(), clave.toUpperCase()];
+  for (const k of candidatos) {
+    const datos = pcmDecodificado[k];
+    if (datos && datos.length > 0) return datos;
+  }
   return null;
 }
 
@@ -824,7 +824,6 @@ async function speakJson(ev) {
   const c = code(ev.turn, state.config);
   const chars = c.split("");
   const tieneCodigo = chars.every(ch => Boolean(obtenerPcm(ch)));
-  const sellerKey = String(ev.sellerId || "").toLowerCase();
 
   const cola = [];
   const vaciarPcm = async () => {
@@ -840,33 +839,27 @@ async function speakJson(ev) {
   }
 
   if (obtenerPcm("call")) {
-    cola.push(["call", 55]);
+    cola.push(["call", 90]);
   } else {
     await vaciarPcm();
     await speakTts("Turno");
   }
 
   if (tieneCodigo) {
-    for (const ch of chars) cola.push([ch, 35]);
+    for (const ch of chars) cola.push([ch, 90]);
   } else {
     await vaciarPcm();
     await speakTts(formatCodeForSpeech(c));
   }
 
   if (obtenerPcm("approach")) {
-    cola.push(["approach", 80]);
+    cola.push(["approach", 0]);
   } else {
     await vaciarPcm();
-    await speakTts("acercarse con");
+    await speakTts("acercarse por favor");
   }
 
-  if (obtenerPcm(sellerKey)) {
-    cola.push([sellerKey, 0]);
-    await vaciarPcm();
-  } else {
-    await vaciarPcm();
-    await speakTts(ev.sellerName || ev.sellerId || "");
-  }
+  await vaciarPcm();
 }
 
 function formatCodeForSpeech(c) {
@@ -914,7 +907,7 @@ async function drainAudioQueue() {
         }
       }
       await playChime();
-      const phrase = "Turno " + formatCodeForSpeech(code(ev.turn, state.config)) + ". Acercarse con " + ev.sellerName + ".";
+      const phrase = "Turno " + formatCodeForSpeech(code(ev.turn, state.config)) + ". Acercarse por favor.";
       await speakTts(phrase);
     }
   } finally {
@@ -955,13 +948,11 @@ $("testAudio").onclick = async () => {
     try { await ctx.resume(); } catch {}
   }
   const sampleTurn = parseCode("A10") || state.nextTurn || 1;
-  const sampleSellerId = state.sellers?.erick ? "erick" : (getSellerKeys(state)[0] || "erick");
-  const sampleSellerName = state.sellers?.[sampleSellerId]?.name || "Erick";
   if (USE_JSON_VOICE) {
     try {
       await cargarAudioJson();
       toast("Probando audio.json (" + Object.keys(pcmDecodificado).length + " claves).");
-      await speakJson({ turn: sampleTurn, sellerId: sampleSellerId, sellerName: sampleSellerName });
+      await speakJson({ turn: sampleTurn });
       return;
     } catch (err) {
       toast("No se pudo cargar " + RUTA_AUDIO_JSON + "; usando voz del navegador.", true);
@@ -969,7 +960,7 @@ $("testAudio").onclick = async () => {
     }
   }
   await playChime();
-  await speakTts("Prueba de sonido correcta. Turno A, diez, con Erick.");
+  await speakTts("Prueba de sonido correcta. Turno A, diez.");
 };
 $("scheduleBtn").onclick = async () => {
   const turn = parseCode($("scheduleTurn").value);
