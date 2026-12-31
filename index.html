@@ -157,6 +157,7 @@ input[type=datetime-local]{color-scheme:dark}
       <p class="muted" style="margin-top:10px">«Llamar ahora» sirve para recuperar un turno atrasado sin repetir ni alterar el siguiente número de la cola. «Fijar como próximo» cambia el número desde el cual seguirán saliendo todos.</p>
       <div class="row" style="margin-top:12px">
         <button class="secondary" id="testAudio">Probar audio en este equipo</button>
+        <span id="audioSourceStatus" class="muted">Comprobando audio.json…</span>
       </div>
 
       <h2 class="sectiontitle" style="margin-top:24px">Agendar llamado</h2>
@@ -290,6 +291,9 @@ const firebaseConfig = {
 
 const USE_AUTH = true;
 
+const AUDIO_JSON_URL = "audio.json";
+const DEFAULT_PCM_SAMPLE_RATE = 24000;
+
 const SELLER_ORDER = ["erick", "diego", "oscar", "anyela"];
 const DB_PATH = "digiturno_la_union";
 
@@ -329,6 +333,13 @@ let speaking = false;
 let lastSeenSeq = null;
 let audioQueue = [];
 let audioCtx = null;
+let rawAudioData = null;
+let audioLibSampleRate = DEFAULT_PCM_SAMPLE_RATE;
+let audioLibPromise = null;
+let audioLibStatusMsg = "Comprobando audio.json…";
+const decodedClips = new Map();
+let currentSource = null;
+let playbackEpoch = 0;
 let txBusy = false;
 let toastTimer;
 const sellerDom = new Map();
@@ -567,6 +578,8 @@ function render(s) {
     formLoaded = true;
   }
 
+  updateAudioStatus();
+
   if (isSolo) {
     const me = state.sellers[soloId];
     if (me) {
@@ -670,6 +683,177 @@ function obtenerAudioContext() {
   return audioCtx;
 }
 
+function hasClip(key) {
+  return Boolean(rawAudioData && typeof rawAudioData[key] === "string" && rawAudioData[key].trim().length > 0);
+}
+
+function checkVoiceReady(seriesCount = Number(state.config?.series) || 5) {
+  if (!hasClip("call")) return false;
+  const letters = "ABCDEF".slice(0, Math.min(6, Math.max(5, seriesCount)));
+  for (const l of letters) {
+    if (!hasClip(l)) return false;
+  }
+  const hasSingleDigits = "0123456789".split("").every(d => hasClip(d));
+  const hasPairDigits = Array.from({ length: 100 }, (_, i) => String(i).padStart(2, "0")).every(p => hasClip(p));
+  return hasSingleDigits || hasPairDigits;
+}
+
+function updateAudioStatus(customMsg = "") {
+  const elStatus = $("audioSourceStatus");
+  if (!elStatus) return;
+  if (customMsg) {
+    audioLibStatusMsg = customMsg;
+  } else if (rawAudioData) {
+    const voiceOk = checkVoiceReady();
+    const chimeOk = hasClip("chime");
+    if (voiceOk) {
+      audioLibStatusMsg = chimeOk
+        ? "audio.json listo (campana y voz)"
+        : "audio.json listo (voz; campana integrada)";
+    } else if (chimeOk) {
+      audioLibStatusMsg = "audio.json incompleto (solo campana); voz del navegador como respaldo";
+    } else {
+      audioLibStatusMsg = "audio.json incompleto; usando voz del navegador";
+    }
+  }
+  elStatus.textContent = audioLibStatusMsg;
+}
+
+async function loadAudioLibrary(force = false) {
+  if (audioLibPromise && !force) return audioLibPromise;
+  audioLibPromise = (async () => {
+    try {
+      const res = await fetch(AUDIO_JSON_URL + "?v=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw new Error("Formato de audio.json inválido");
+      }
+      rawAudioData = data;
+      audioLibSampleRate = Number(data.sampleRate) > 0 ? Number(data.sampleRate) : DEFAULT_PCM_SAMPLE_RATE;
+      decodedClips.clear();
+      updateAudioStatus();
+      return true;
+    } catch {
+      rawAudioData = null;
+      decodedClips.clear();
+      const msg = location.protocol === "file:"
+        ? "Abre desde un servidor web para leer audio.json; usando voz del navegador"
+        : "No se encontró audio.json; usando voz del navegador";
+      updateAudioStatus(msg);
+      return false;
+    } finally {
+      audioLibPromise = null;
+    }
+  })();
+  return audioLibPromise;
+}
+
+function base64ToBytes(raw) {
+  const clean = String(raw).trim().replace(/^data:audio\/[^;]+;base64,/i, "").replace(/\s+/g, "");
+  const bin = atob(clean);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function looksEncodedAudio(bytes) {
+  if (bytes.length < 4) return false;
+  const h0 = bytes[0], h1 = bytes[1], h2 = bytes[2], h3 = bytes[3];
+  if (h0 === 0x52 && h1 === 0x49 && h2 === 0x46 && h3 === 0x46) return true; // WAV (RIFF)
+  if (h0 === 0x49 && h1 === 0x44 && h2 === 0x33) return true; // MP3 (ID3)
+  if (h0 === 0xFF && (h1 & 0xE0) === 0xE0) return true; // MP3 frame sync
+  if (h0 === 0x4F && h1 === 0x67 && h2 === 0x67 && h3 === 0x53) return true; // OGG
+  if (h0 === 0x66 && h1 === 0x4C && h2 === 0x61 && h3 === 0x43) return true; // FLAC
+  return false;
+}
+
+async function getDecodedClip(ctx, key) {
+  if (!hasClip(key)) return null;
+  if (decodedClips.has(key)) return decodedClips.get(key);
+  const bytes = base64ToBytes(rawAudioData[key]);
+  let buf;
+  if (looksEncodedAudio(bytes)) {
+    const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    buf = await ctx.decodeAudioData(copy);
+  } else {
+    const sampleCount = Math.floor(bytes.byteLength / 2);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, sampleCount * 2);
+    buf = ctx.createBuffer(1, sampleCount, audioLibSampleRate);
+    const channel = buf.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      channel[i] = view.getInt16(i * 2, true) / 32768;
+    }
+  }
+  decodedClips.set(key, buf);
+  return buf;
+}
+
+function concatBuffers(ctx, items) {
+  if (!items.length) return null;
+  const targetRate = items[0].buf.sampleRate;
+  if (!items.every(x => x.buf.sampleRate === targetRate)) return null;
+  let totalFrames = 0;
+  for (const { buf, gapMs } of items) {
+    totalFrames += buf.length + Math.round((targetRate * gapMs) / 1000);
+  }
+  const out = ctx.createBuffer(1, Math.max(1, totalFrames), targetRate);
+  const dst = out.getChannelData(0);
+  let offset = 0;
+  for (const { buf, gapMs } of items) {
+    if (buf.numberOfChannels === 1) {
+      dst.set(buf.getChannelData(0), offset);
+    } else {
+      for (let i = 0; i < buf.length; i++) {
+        let sum = 0;
+        for (let c = 0; c < buf.numberOfChannels; c++) sum += buf.getChannelData(c)[i];
+        dst[offset + i] = sum / buf.numberOfChannels;
+      }
+    }
+    offset += buf.length + Math.round((targetRate * gapMs) / 1000);
+  }
+  return out;
+}
+
+function playAudioBuffer(ctx, buf, epoch) {
+  return new Promise(resolve => {
+    if (epoch !== playbackEpoch || !buf) { resolve(); return; }
+    let done = false;
+    const src = ctx.createBufferSource();
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (currentSource === src) currentSource = null;
+      resolve();
+    };
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    currentSource = src;
+    const timer = setTimeout(finish, Math.ceil(buf.duration * 1000) + 1500);
+    src.onended = finish;
+    try {
+      src.start(0);
+    } catch {
+      finish();
+    }
+  });
+}
+
+function waitMs(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function stopAllAudio() {
+  playbackEpoch += 1;
+  audioQueue.length = 0;
+  if (currentSource) {
+    try { currentSource.stop(); } catch {}
+    currentSource = null;
+  }
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
 function playChime() {
   return new Promise(resolve => {
     try {
@@ -696,6 +880,90 @@ function playChime() {
   });
 }
 
+function buildVoiceKeys(turnCode) {
+  const letter = turnCode[0];
+  const digits = turnCode.slice(1);
+  if (!hasClip("call") || !hasClip(letter)) return null;
+  const plan = [["call", 55], [letter, 35]];
+  if (hasClip(digits)) {
+    plan.push([digits, 35]);
+  } else if (hasClip(digits[0]) && hasClip(digits[1])) {
+    plan.push([digits[0], 35], [digits[1], 35]);
+  } else {
+    return null;
+  }
+  if (hasClip("approach")) plan.push(["approach", 100]);
+  if (hasClip("thanks")) plan.push(["thanks", 100]);
+  return plan;
+}
+
+async function playChimeOnly(epoch) {
+  if (epoch !== playbackEpoch) return;
+  if (hasClip("chime")) {
+    try {
+      const ctx = obtenerAudioContext();
+      if (ctx.state === "suspended") await ctx.resume();
+      const chimeBuf = await getDecodedClip(ctx, "chime");
+      if (chimeBuf) {
+        await playAudioBuffer(ctx, chimeBuf, epoch);
+        return;
+      }
+    } catch {}
+  }
+  await playChime();
+}
+
+async function announceTurn(turnCode, epoch) {
+  if (epoch !== playbackEpoch || !turnCode || turnCode === "—") return;
+  const ctx = obtenerAudioContext();
+  if (ctx.state === "suspended") {
+    try { await ctx.resume(); } catch {}
+  }
+
+  let chimeBuf = null;
+  if (hasClip("chime")) {
+    try { chimeBuf = await getDecodedClip(ctx, "chime"); } catch {}
+  }
+
+  const voicePlan = buildVoiceKeys(turnCode);
+  if (voicePlan) {
+    try {
+      const items = [];
+      if (chimeBuf) items.push({ buf: chimeBuf, gapMs: 120 });
+      for (const [key, gapMs] of voicePlan) {
+        const buf = await getDecodedClip(ctx, key);
+        if (!buf) throw new Error("Falta fragmento " + key);
+        items.push({ buf, gapMs });
+      }
+      if (!chimeBuf) await playChime();
+      if (epoch !== playbackEpoch) return;
+
+      const merged = concatBuffers(ctx, items);
+      if (merged) {
+        await playAudioBuffer(ctx, merged, epoch);
+      } else {
+        for (const { buf, gapMs } of items) {
+          if (epoch !== playbackEpoch) return;
+          await playAudioBuffer(ctx, buf, epoch);
+          if (gapMs > 0) await waitMs(gapMs);
+        }
+      }
+      return;
+    } catch (e) {
+      toast("No se pudo reproducir audio.json: " + (e.message || e), true);
+    }
+  }
+
+  if (chimeBuf) {
+    await playAudioBuffer(ctx, chimeBuf, epoch);
+  } else {
+    await playChime();
+  }
+  if (epoch !== playbackEpoch) return;
+  const phrase = "Turno " + formatCodeForSpeech(turnCode) + ". Acercarse por favor.";
+  await speakTts(phrase, epoch);
+}
+
 function formatCodeForSpeech(c) {
   const letter = c[0];
   const digits = c.slice(1);
@@ -703,9 +971,9 @@ function formatCodeForSpeech(c) {
   return letter + ", " + digits;
 }
 
-function speakTts(text) {
+function speakTts(text, epoch = playbackEpoch) {
   return new Promise(resolve => {
-    if (!("speechSynthesis" in window) || !text) { resolve(); return; }
+    if (epoch !== playbackEpoch || !("speechSynthesis" in window) || !text) { resolve(); return; }
     let done = false;
     const finish = () => {
       if (done) return;
@@ -729,12 +997,11 @@ function speakTts(text) {
 async function drainAudioQueue() {
   if (speaking || !audioQueue.length) return;
   speaking = true;
+  const epoch = playbackEpoch;
   try {
-    while (audioQueue.length) {
+    while (audioQueue.length && epoch === playbackEpoch) {
       const ev = audioQueue.shift();
-      await playChime();
-      const phrase = "Turno " + formatCodeForSpeech(code(ev.turn, state.config)) + ". Acercarse por favor.";
-      await speakTts(phrase);
+      await announceTurn(code(ev.turn, state.config), epoch);
     }
   } finally {
     speaking = false;
@@ -769,12 +1036,11 @@ $("setBtn").onclick = async () => {
   await runTx(data => { data.nextTurn = turn; return data; }, "Próximo turno fijado en " + code(turn));
 };
 $("testAudio").onclick = async () => {
-  const ctx = obtenerAudioContext();
-  if (ctx.state === "suspended") {
-    try { await ctx.resume(); } catch {}
-  }
-  await playChime();
-  await speakTts("Prueba de sonido correcta. Turno A, diez.");
+  stopAllAudio();
+  const epoch = playbackEpoch;
+  await loadAudioLibrary(true);
+  const sampleCode = parseCode($("manualTurn").value) ? code(parseCode($("manualTurn").value)) : "A10";
+  await announceTurn(sampleCode, epoch);
 };
 $("scheduleBtn").onclick = async () => {
   const turn = parseCode($("scheduleTurn").value);
@@ -832,16 +1098,17 @@ $("enableAudio").onclick = async () => {
   audioEnabled = !audioEnabled;
   $("enableAudio").textContent = audioEnabled ? "Sonido activado" : "Activar sonido";
   if (!audioEnabled) {
-    audioQueue.length = 0;
-    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    stopAllAudio();
     return;
   }
+  const epoch = playbackEpoch;
   const ctx = obtenerAudioContext();
   if (ctx.state === "suspended") {
     try { await ctx.resume(); } catch {}
   }
-  await playChime();
-  await speakTts("Sonido activado");
+  await loadAudioLibrary(true);
+  await playChimeOnly(epoch);
+  toast(checkVoiceReady() ? "Sonido activado con audio.json" : "Sonido activado con voz del navegador");
 };
 $("full").onclick = async () => {
   try {
@@ -887,6 +1154,7 @@ if (USE_AUTH && !isScreen) {
   });
 }
 
+loadAudioLibrary();
 onValue(ref(db, ".info/connected"), snap => setConnected(snap.val() === true));
 onValue(rootRef, snap => render(snap.val()), err => {
   setConnected(false);
